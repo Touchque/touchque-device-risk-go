@@ -12,6 +12,12 @@
 //   node testing/fake-touchque-api.mjs   → prints {"port":NNNN} on stdout
 //   API key: tq_test_key   API secret: test_secret
 //
+// Request ids, like the API: every answer carries `X-Request-Id`, the caller's own when it is
+// 1-64 of [A-Za-z0-9._-], else a new `fk_` id. GET /__test/request-ids lists
+// { method, path, requestId } (the header as sent, or null) of every signed call.
+// /__test/opts { serverError: true } answers every signed call 500
+// { error: 'internal_error', message, caseCode: 'OR-7K2P-9QXM', requestId }, as the API's 5xx does.
+//
 // Feature gate: /__test/opts { featureRefused: 'feature_not_in_plan' | 'feature_read_only' | 'feature_off',
 // feature } makes every signed call answer 403 { error, feature, message } until it is set to null.
 // Touchque Login: /identity/* answers signed calls with { ok: true } (lists, jobs: their shapes).
@@ -99,7 +105,7 @@ const API_SECRET = 'test_secret';
 let state;
 function reset() {
   state = {
-    requests: [], linked: new Set(), pending: new Set(), calls: [], opts: {}, seq: 0,
+    requests: [], linked: new Set(), pending: new Set(), calls: [], opts: {}, seq: 0, requestIds: [],
     actions: new Map([['LOGIN', { critical: false }], ['SEND_MONEY', { critical: true }], ['PASSKEY_ENROLL', { critical: true }]]),
     usedEnrollApprovals: new Set(),
     challenges: new Map(), usedNonces: new Set(), devicePacks: new Map(),
@@ -314,6 +320,7 @@ route('POST', '/__test/qr-decline', (req, res, b) => {
 });
 route('GET', '/__test/qr-pairings', (req, res) => send(res, 200, [...state.qrPairings.values()]));
 route('GET', '/__test/calls', (req, res) => send(res, 200, state.calls));
+route('GET', '/__test/request-ids', (req, res) => send(res, 200, state.requestIds));
 // The requests so far ({ id, user, type, status, reply, riskLevel, deviceRiskRequestId, parentCorrelationId,
 // passkeyCapable }): a test approves one person's by id, and reads what the API took from a request.
 route('GET', '/__test/requests', (req, res) => send(res, 200, state.requests.map((r) => ({
@@ -1077,10 +1084,20 @@ route('GET', '/users/([^/]+)', (req, res, b, m) => {
   if (!state.linked.has(u) && !state.pending.has(u)) return send(res, 404, { error: 'not found' });
   send(res, 200, { externalUsername: u, deviceId: state.linked.has(u) ? 'dev-1' : null, used: state.linked.has(u), frozen: false, device: state.linked.has(u) ? DEVICE_POSTURE : null });
 });
+// An action type's category, as the API checks it: omitted keeps the stored one, null (or '') clears
+// it, any other value must be one of ACTION_TYPE_CATEGORIES (case does not matter; stored lower-case).
+const ACTION_TYPE_CATEGORIES = ['sign_in', 'payment', 'transfer', 'account', 'security', 'data_access', 'admin', 'other'];
 route('POST', '/action-types', (req, res, b) => {
+  let category = state.actions.get(b.type)?.category ?? null;
+  if (b.category !== undefined) {
+    const v = typeof b.category === 'string' ? b.category.trim().toLowerCase() : b.category;
+    if (v === null || v === '') category = null;
+    else if (typeof v === 'string' && ACTION_TYPE_CATEGORIES.includes(v)) category = v;
+    else return send(res, 400, { code: 'invalid_request', field: 'category', error: `category must be one of ${ACTION_TYPE_CATEGORIES.join(', ')}, or null` });
+  }
   const secondThought = b.secondThought !== undefined ? b.secondThought : (state.actions.get(b.type)?.secondThought ?? null);
-  state.actions.set(b.type, { critical: !!b.critical, secondThought });
-  send(res, 200, { id: 'a1', type: b.type, name: b.name, description: b.description || '', critical: !!b.critical, active: true, secondThought });
+  state.actions.set(b.type, { critical: !!b.critical, secondThought, category });
+  send(res, 200, { id: 'a1', type: b.type, name: b.name, description: b.description || '', critical: !!b.critical, active: true, secondThought, category });
 });
 route('GET', '/action-types', (req, res) => send(res, 200, [...state.actions.entries()].map(([type, a]) => ({ type, ...a }))));
 // Like the real API: a QR that follows a push is tied to it. A request the phone REJECTED kills the QR
@@ -2003,7 +2020,12 @@ route('PUT', '/identity/.+', identityEcho);
 route('PATCH', '/identity/.+', identityEcho);
 route('DELETE', '/identity/.+', identityEcho);
 
+const REQUEST_ID = /^[A-Za-z0-9._-]{1,64}$/;
+
 const server = http.createServer((req, res) => {
+  const sentId = req.headers['x-request-id'];
+  const requestId = typeof sentId === 'string' && REQUEST_ID.test(sentId) ? sentId : `fk_${crypto.randomBytes(8).toString('hex')}`;
+  res.setHeader('X-Request-Id', requestId);
   let raw = '';
   req.on('data', (c) => { raw += c; });
   req.on('end', () => {
@@ -2028,6 +2050,10 @@ const server = http.createServer((req, res) => {
       const bad = verifySignature(req, raw);
       if (bad) return send(res, 401, { code: bad, error: bad });
       state.calls.push({ method: req.method, path, url: req.url, body });
+      state.requestIds.push({ method: req.method, path, requestId: typeof sentId === 'string' ? sentId : null });
+      if (state.opts.serverError) {
+        return send(res, 500, { error: 'internal_error', message: 'Something went wrong on our side.', caseCode: 'OR-7K2P-9QXM', requestId });
+      }
       // The feature gate (opts { featureRefused, feature }): every signed call answers it, as the API does.
       if (state.opts.featureRefused) {
         return send(res, 403, { error: state.opts.featureRefused, feature: state.opts.feature || 'device_risk', message: FEATURE_MESSAGES[state.opts.featureRefused] || 'Refused.' });

@@ -6,6 +6,11 @@ format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 Go modules are versioned via git tags (e.g. `v1.0.0`), not a manifest field;
 the version below is the tag this module should be released under next.
 
+## [1.2.0] — 2026-12-08
+
+### Added
+- **Request ids and case codes on every error.** Every API request sends `X-Request-Id`: the id from your new `Config.RequestID` or `WithRequestID(ctx, id)`, when it is 1-64 of `A-Z a-z 0-9 . _ -`, else `rq_` and 16 random characters. `APIError.RequestID` is the answer's `X-Request-Id` header, else a 5xx body's `requestId`, else the id sent; `NetworkError.RequestID` is the id sent. `APIError.CaseCode` now also carries a 5xx answer's error case code (`TQ-…`, `OR-…`); it stays a free string. README: "Case codes and request ids" under "Errors".
+
 ## [1.1.0] — 2026-11-26
 
 ### Added

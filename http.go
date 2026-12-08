@@ -17,7 +17,7 @@ import (
 )
 
 // Version is this package's version, sent in the User-Agent.
-const Version = "1.1.0"
+const Version = "1.2.0"
 
 // httpClient signs every partner API call with HMAC-SHA256 over
 // "METHOD:pathWithQuery:timestamp:nonce:sha256(body)", as the main Touchque SDK does.
@@ -120,6 +120,8 @@ func (h *httpClient) doCtx(ctx context.Context, method, pathWithQuery string, bo
 
 	signature := h.signRequest(method, pathWithQuery, bodyBytes, timestamp, nonce)
 
+	requestID := outgoingRequestID(ctx, h.config)
+	req.Header.Set(RequestIDHeader, requestID)
 	req.Header.Set("x-api-key", h.config.APIKey)
 	req.Header.Set("x-signature", signature)
 	req.Header.Set("x-timestamp", timestamp)
@@ -130,13 +132,13 @@ func (h *httpClient) doCtx(ctx context.Context, method, pathWithQuery string, bo
 
 	resp, err := h.client.Do(req)
 	if err != nil {
-		return nil, nil, &NetworkError{Message: "Network error: " + err.Error()}
+		return nil, nil, &NetworkError{Message: "Network error: " + err.Error(), RequestID: requestID}
 	}
 	defer resp.Body.Close()
 
 	respBody, err := io.ReadAll(resp.Body)
 	if err != nil {
-		return nil, nil, &NetworkError{Message: "Network error: could not read the response body: " + err.Error()}
+		return nil, nil, &NetworkError{Message: "Network error: could not read the response body: " + err.Error(), RequestID: requestID}
 	}
 	return respBody, resp, nil
 }
@@ -155,6 +157,7 @@ func apiErrorFrom(resp *http.Response, result map[string]interface{}) *APIError 
 	if cc, ok := result["caseCode"].(string); ok {
 		apiErr.CaseCode = cc
 	}
+	apiErr.RequestID = answeredRequestID(resp, result)
 	if f, ok := result["feature"].(string); ok {
 		apiErr.Feature = f
 	}

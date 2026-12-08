@@ -14,9 +14,13 @@ type APIError struct {
 	Code string
 	// RetryAfter: seconds to wait before retrying (429).
 	RetryAfter int
-	// CaseCode is the "Why?" case code of a refusal (K7P-2QX): your team opens
-	// the decision by it in the dashboard. Empty for other errors.
+	// CaseCode is the code to show the user ("Tell support: OR-7K2P-9QXM"): a
+	// refusal's "Why?" case code (K7P-2QX), or a 5xx error's case code (TQ-…,
+	// OR-…); your team opens it in the dashboard. Empty when the answer has none.
 	CaseCode string
+	// RequestID is the call's X-Request-Id (Touchque's answer header, else a
+	// 5xx body's, else the one sent): log it; your team can search it in the dashboard.
+	RequestID string
 	// Feature is the catalog id (device_risk) of a feature refusal; see
 	// ErrFeatureNotInPlan. Empty for other errors.
 	Feature string
@@ -61,6 +65,8 @@ func (e *APIError) Is(target error) bool {
 // NetworkError means the request never reached the API (DNS, connection, timeout).
 type NetworkError struct {
 	Message string
+	// RequestID is the X-Request-Id the SDK sent, when the request got that far: log it.
+	RequestID string
 }
 
 func (e *NetworkError) Error() string {

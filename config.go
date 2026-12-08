@@ -1,6 +1,7 @@
 package devicerisk
 
 import (
+	"context"
 	"net/url"
 	"os"
 	"strings"
@@ -16,6 +17,12 @@ type Config struct {
 	APISecret string
 	BaseURL   string
 	TimeoutMs int
+	// RequestID returns your own request id for a call, sent as X-Request-Id
+	// (1-64 of A-Z a-z 0-9 . _ -) so Touchque's error reports and your logs
+	// share one id. It gets the call's context. An id set with WithRequestID
+	// comes first; when neither gives a valid id, the SDK sends "rq_" and 16
+	// random characters.
+	RequestID func(ctx context.Context) string
 }
 
 // DefaultConfig creates a new Config with standard defaults.
