@@ -27,7 +27,7 @@ func TestA5xxCarriesTheCaseCodeAndTheContextsRequestID(t *testing.T) {
 	api.opts(map[string]interface{}{"serverError": true})
 	_, err := api.client(t).Check(WithRequestID(context.Background(), "mine-1"), CheckOptions{RequestID: "dre_flaggedaaaaaaaaaaaaaaa", Event: "sign_up"})
 	var apiErr *APIError
-	if !errors.As(err, &apiErr) || apiErr.StatusCode != 500 || apiErr.CaseCode != "OR-7K2P-9QXM" || apiErr.RequestID != "mine-1" {
+	if !errors.As(err, &apiErr) || apiErr.StatusCode != 500 || apiErr.CaseCode != "7K2-P9Q-XMB" || apiErr.RequestID != "mine-1" {
 		t.Fatalf("err = %#v", err)
 	}
 	if ids := api.sentRequestIDs(); len(ids) != 1 || ids[0] != "mine-1" {

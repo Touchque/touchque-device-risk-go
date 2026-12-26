@@ -14,9 +14,10 @@ type APIError struct {
 	Code string
 	// RetryAfter: seconds to wait before retrying (429).
 	RetryAfter int
-	// CaseCode is the code to show the user ("Tell support: OR-7K2P-9QXM"): a
-	// refusal's "Why?" case code (K7P-2QX), or a 5xx error's case code (TQ-…,
-	// OR-…); your team opens it in the dashboard. Empty when the answer has none.
+	// CaseCode is the code to show the user ("Tell support: 7K2-P9Q-XMB"): a
+	// refusal's "Why?" case code (K7P-2QX), or a 5xx answer's error code
+	// (9 characters, XXX-XXX-XXX); your team opens it in the dashboard. Empty
+	// when the answer has none.
 	CaseCode string
 	// RequestID is the call's X-Request-Id (Touchque's answer header, else a
 	// 5xx body's, else the one sent): log it; your team can search it in the dashboard.
@@ -34,8 +35,8 @@ func (e *APIError) Error() string {
 // The organization behind your workspace cannot use Device risk here (HTTP
 // 403). An *APIError matches one of these with errors.Is, and ErrFeature for
 // any of the three; its Feature field names the feature:
-//   - ErrFeatureNotInPlan: not in its plan (feature_not_in_plan); an owner or
-//     admin adds it in the Touchque dashboard;
+//   - ErrFeatureNotInPlan: not in its plan (feature_not_in_plan); Touchque
+//     turns modules on, so ask Touchque support (support.touchque.com);
 //   - ErrFeatureReadOnly: being turned off (feature_read_only); reads still
 //     work for 14 days, changes are refused;
 //   - ErrFeatureOff: switched off on this Touchque deployment (feature_off).
